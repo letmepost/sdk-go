@@ -1,0 +1,2791 @@
+openapi: 3.1.0
+info:
+  contact:
+    name: letmepost.dev
+    url: https://github.com/rosekamallove/letmepost.dev
+  description: |-
+    Open-source social media publishing API. Preflight validation, transparent errors, idempotency, stable platform versions.
+
+    The full developer documentation lives at [letmepost.dev/docs/](https://letmepost.dev/docs/). This reference is generated from the canonical Zod schemas at `packages/schemas/`.
+
+    **Auth:** Bearer key in the `Authorization` header. See [Authentication](https://letmepost.dev/docs/authentication/).
+    **Idempotency:** every write accepts `Idempotency-Key`. See [Idempotency](https://letmepost.dev/docs/idempotency/).
+    **Errors:** stable envelope with `code`, `rule`, `platformResponse`, `remediation`, `docUrl`, `ruleUrl`. See [Errors](https://letmepost.dev/docs/errors/).
+  license:
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+  title: letmepost.dev API
+  version: v1
+servers:
+- description: Production
+  url: https://api.letmepost.dev
+security:
+- bearer: []
+tags:
+- description: "Publish and read posts. Multi-target: a single `POST /v1/posts` fans\
+    \ out to up to 25 connected accounts."
+  name: Posts
+- description: Upload and reference media assets.
+  name: Media
+- description: "Connect, list, and disconnect platform accounts."
+  name: Accounts
+- description: Mint and revoke API keys (dashboard session only).
+  name: API Keys
+- description: "Register, test, and manage outbound webhook endpoints."
+  name: Webhooks
+paths:
+  /v1/posts:
+    get:
+      description: "Cursor-paginated post log scoped to the caller's organization\
+        \ (and profile, when the key is profile-scoped). Filters compose. Array filters\
+        \ (`platform`, `status`, `errorCode`) accept either repeated query params\
+        \ or comma-separated single values."
+      parameters:
+      - explode: true
+        in: query
+        name: profileId
+        required: false
+        schema:
+          format: uuid
+          type: string
+        style: form
+      - explode: true
+        in: query
+        name: platform
+        required: false
+        schema:
+          items:
+            $ref: "#/components/schemas/Platform"
+          type: array
+        style: form
+      - explode: true
+        in: query
+        name: status
+        required: false
+        schema:
+          items:
+            $ref: "#/components/schemas/PostStatus"
+          type: array
+        style: form
+      - explode: true
+        in: query
+        name: errorCode
+        required: false
+        schema:
+          items:
+            type: string
+          type: array
+        style: form
+      - description: ISO-8601 lower bound on `createdAt` (exclusive).
+        explode: true
+        in: query
+        name: after
+        required: false
+        schema:
+          format: date-time
+          type: string
+        style: form
+      - description: ISO-8601 upper bound on `createdAt` (exclusive).
+        explode: true
+        in: query
+        name: before
+        required: false
+        schema:
+          format: date-time
+          type: string
+        style: form
+      - explode: true
+        in: query
+        name: limit
+        required: false
+        schema:
+          default: 50
+          maximum: 200
+          minimum: 1
+          type: integer
+        style: form
+      - explode: true
+        in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+        style: form
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostListResponse"
+          description: Page of posts.
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+      security:
+      - bearer: []
+      summary: List posts (post log)
+      tags:
+      - Posts
+    post:
+      description: |-
+        Publish a single body to up to 25 connected accounts in one call, or schedule the whole batch for a future time.
+
+        - **Multi-target only:** the v1 wire shape requires `targets[]`. The legacy `account: {}` single-target shape is no longer accepted.
+        - **Idempotent:** include `Idempotency-Key`. Replays within 24 hours return the original response.
+        - **Preflight:** every documented platform constraint runs locally before the upstream call. Cheap shape preflight is atomic across the batch — if any target fails the synchronous checks the whole call is rejected as `400 preflight_failed`. Deep checks (URL reachability, MIME sniffing, byte caps) run per target and surface inside `results[i].error`, producing a `partial_failed` batch rather than a 400.
+        - **Errors:** failures use the [stable error envelope](https://letmepost.dev/docs/errors/) — `code`, `rule`, `platformResponse`, `remediation`, `docUrl`, `ruleUrl`.
+
+        For per-platform payload differences, see the [platforms guides](https://letmepost.dev/docs/platforms/bluesky/).
+      parameters:
+      - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        content:
+          application/json:
+            examples:
+              single-target-explicit-id:
+                summary: Single target by accountId
+                value:
+                  targets:
+                  - accountId: 00000000-0000-0000-0000-000000000000
+                  text: Hello from letmepost.dev
+              single-target-auto-resolve:
+                summary: Single target by platform (auto-resolved)
+                value:
+                  targets:
+                  - platform: bluesky
+                  text: Hello from letmepost.dev
+              multi-target-fan-out:
+                summary: Three-platform fan-out with per-target overrides
+                value:
+                  text: Shipped multi-target publishing today.
+                  targets:
+                  - platform: twitter
+                  - platform: bluesky
+                  - platform: linkedin
+                    text: Launching multi-target publishing — read the deep dive at
+                      https://letmepost.dev/blog/multi-target.
+              twitter-reply:
+                summary: Reply to a tweet via target options
+                value:
+                  targets:
+                  - platform: twitter
+                    options:
+                      platform: twitter
+                      replyToTweetId: "1234567890"
+                  text: Following up on this.
+              scheduled-batch:
+                summary: Schedule a batch for the future
+                value:
+                  scheduledAt: 2026-06-01T12:00:00.000Z
+                  text: Scheduled drop.
+                  targets:
+                  - platform: twitter
+                  - platform: bluesky
+            schema:
+              $ref: "#/components/schemas/CreatePostRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              examples:
+                all-published:
+                  summary: All targets succeeded
+                  value:
+                    id: 00000000-0000-0000-0000-000000000000
+                    status: published
+                    createdAt: 2026-05-15T18:00:00.000Z
+                    results:
+                    - accountId: 11111111-1111-1111-1111-111111111111
+                      platform: twitter
+                      postId: 22222222-2222-2222-2222-222222222222
+                      status: published
+                      uri: https://twitter.com/i/web/status/1798765432101234567
+                    - accountId: 33333333-3333-3333-3333-333333333333
+                      platform: bluesky
+                      postId: 44444444-4444-4444-4444-444444444444
+                      status: published
+                      uri: at://did:plc:example/app.bsky.feed.post/3kabc
+                      cid: bafyreigh2akiscaildc...
+                partial-failed:
+                  summary: Mixed outcome — one target rejected upstream
+                  value:
+                    id: 00000000-0000-0000-0000-000000000000
+                    status: partial_failed
+                    createdAt: 2026-05-15T18:00:00.000Z
+                    results:
+                    - accountId: 11111111-1111-1111-1111-111111111111
+                      platform: twitter
+                      postId: 22222222-2222-2222-2222-222222222222
+                      status: published
+                      uri: https://twitter.com/i/web/status/1798765432101234567
+                    - accountId: 33333333-3333-3333-3333-333333333333
+                      platform: instagram
+                      postId: 44444444-4444-4444-4444-444444444444
+                      status: rejected
+                      error:
+                        code: platform_rejected
+                        message: Instagram rejected the media URL (OAuthException
+                          2207052).
+                        rule: instagram.media.url_unreachable
+                        remediation: "Confirm the URL responds 200 to an anonymous\
+                          \ GET, or upload via POST /v1/media."
+              schema:
+                $ref: "#/components/schemas/CreatePostResponse"
+          description: "Immediate publish completed. The batch envelope's `status`\
+            \ is `published` (all targets succeeded), `partial_failed` (mixed outcomes),\
+            \ or `failed` (every target failed). Per-target detail lives inside `results[]`."
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "202":
+          content:
+            application/json:
+              example:
+                id: 00000000-0000-0000-0000-000000000000
+                status: queued
+                createdAt: 2026-05-15T18:00:00.000Z
+                scheduledAt: 2026-06-01T12:00:00.000Z
+                results:
+                - accountId: 11111111-1111-1111-1111-111111111111
+                  platform: twitter
+                  postId: 22222222-2222-2222-2222-222222222222
+                  status: queued
+                - accountId: 33333333-3333-3333-3333-333333333333
+                  platform: bluesky
+                  postId: 44444444-4444-4444-4444-444444444444
+                  status: queued
+              schema:
+                $ref: "#/components/schemas/CreatePostResponse"
+          description: Scheduled batch accepted; every target row is queued and will
+            publish at `scheduledAt`.
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/IdempotencyConflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/PlatformError"
+      security:
+      - bearer: []
+      summary: Publish or schedule a multi-target post
+      tags:
+      - Posts
+  /v1/posts/{id}:
+    get:
+      description: "Returns the post row plus every publish attempt (start/finish,\
+        \ success flag, upstream response, error code). Use the `postId` returned\
+        \ in `CreatePostResponse.results[]` as `{id}`."
+      parameters:
+      - explode: false
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostDetail"
+          description: Post detail with attempts.
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+      security:
+      - bearer: []
+      summary: Fetch a single post with its publish attempts
+      tags:
+      - Posts
+  /v1/media:
+    get:
+      description: "Cursor-paginated. Scoped to the caller's organization, and (when\
+        \ the key is profile-scoped) to that profile. Org-wide keys may narrow with\
+        \ `?profileId=`."
+      parameters:
+      - explode: true
+        in: query
+        name: profileId
+        required: false
+        schema:
+          format: uuid
+          type: string
+        style: form
+      - explode: true
+        in: query
+        name: limit
+        required: false
+        schema:
+          minimum: 1
+          type: integer
+        style: form
+      - explode: true
+        in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+        style: form
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaListResponse"
+          description: Page of media uploads.
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+      security:
+      - bearer: []
+      summary: List uploaded media
+      tags:
+      - Media
+    post:
+      description: |-
+        Stream a single `file` part to S3 and get back a `med_…` id to reference from post bodies as `media: [{ kind, mediaId }]`.
+
+        The per-file ceiling is 200 MB. Optional `?profileId=` lands the media inside that profile (org-wide keys only — profile-scoped keys are pinned to their profile).
+      parameters:
+      - description: Place the upload under this profile. Org-wide keys only — profile-scoped
+          keys must omit this and inherit their own profile.
+        explode: true
+        in: query
+        name: profileId
+        required: false
+        schema:
+          format: uuid
+          type: string
+        style: form
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/_v1_media_post_request"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateMediaResponse"
+          description: Upload succeeded.
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+      security:
+      - bearer: []
+      summary: Upload media (multipart)
+      tags:
+      - Media
+  /v1/accounts:
+    get:
+      description: "Lists every connected platform account in the caller's organization.\
+        \ No secrets ever leak — display name, platform identifiers, and lifecycle\
+        \ timestamps only."
+      parameters:
+      - description: Narrow to a single profile. Malformed values match nothing rather
+          than 400 (preserves the dashboard's profile-switcher contract).
+        explode: true
+        in: query
+        name: profileId
+        required: false
+        schema:
+          type: string
+        style: form
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountListResponse"
+          description: Connected accounts.
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+      security:
+      - bearer: []
+      summary: List connected accounts
+      tags:
+      - Accounts
+  /v1/accounts/{id}:
+    delete:
+      description: "Dashboard session only — programmatic keys cannot disconnect accounts.\
+        \ Hard delete: the platform_accounts row is removed and any persisted token\
+        \ is destroyed."
+      parameters:
+      - explode: false
+        in: path
+        name: id
+        required: true
+        schema:
+          format: uuid
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletedResponse"
+          description: Account disconnected.
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+      security: []
+      summary: Disconnect (hard delete)
+      tags:
+      - Accounts
+    get:
+      parameters:
+      - explode: false
+        in: path
+        name: id
+        required: true
+        schema:
+          format: uuid
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+          description: Account detail.
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+      security:
+      - bearer: []
+      summary: Fetch a connected account
+      tags:
+      - Accounts
+  /v1/accounts/connect/{platform}:
+    post:
+      description: "Dashboard session only. Returns a `ConnectDescriptor` describing\
+        \ how to finish the connect — an OAuth authorization URL for OAuth platforms,\
+        \ or a credentials form schema for Bluesky. Programmatic API keys cannot mint\
+        \ OAuth state."
+      parameters:
+      - explode: false
+        in: path
+        name: platform
+        required: true
+        schema:
+          $ref: "#/components/schemas/Platform"
+        style: simple
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/_v1_accounts_connect__platform__post_request"
+        required: false
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectDescriptorResponse"
+          description: Connect descriptor.
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/PlatformError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+      security: []
+      summary: Start a connect flow
+      tags:
+      - Accounts
+  /v1/accounts/connect/{platform}/complete:
+    post:
+      description: "Dashboard session only. Completes the handshake started by `POST\
+        \ /v1/accounts/connect/{platform}` — for OAuth platforms this is invoked from\
+        \ the redirect callback flow; for credentials platforms (Bluesky) it carries\
+        \ the credentials in the body. Upserts the platform_accounts row (re-connecting\
+        \ the same account rotates the stored token rather than 409-ing)."
+      parameters:
+      - explode: false
+        in: path
+        name: platform
+        required: true
+        schema:
+          $ref: "#/components/schemas/Platform"
+        style: simple
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/_v1_accounts_connect__platform__complete_post_request"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+          description: Account re-connected (token rotated on an existing row).
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Account"
+          description: Account connected (new row created).
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/PlatformError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/PlatformError"
+      security: []
+      summary: Finish a connect flow
+      tags:
+      - Accounts
+  /v1/accounts/{id}/pinterest/boards:
+    get:
+      description: Proxy to Pinterest's `/v5/boards` using the stored token. Used
+        by the dashboard's default-board picker so a user can see their actual boards.
+      parameters:
+      - explode: false
+        in: path
+        name: id
+        required: true
+        schema:
+          format: uuid
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/_v1_accounts__id__pinterest_boards_get_200_response"
+          description: Boards on this account.
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/PlatformError"
+      security:
+      - bearer: []
+      summary: List Pinterest boards on a connected account
+      tags:
+      - Accounts
+    post:
+      description: "Creates a board on the user's Pinterest account without sending\
+        \ them off-site. Optional `setAsDefault` lifts the new board id into the account's\
+        \ default in one round-trip. Optional `upsert: true` returns the existing\
+        \ board (with `existing: true`) on duplicate-name instead of 409-ing."
+      parameters:
+      - explode: false
+        in: path
+        name: id
+        required: true
+        schema:
+          format: uuid
+          type: string
+        style: simple
+      - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/_v1_accounts__id__pinterest_boards_post_request"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/_v1_accounts__id__pinterest_boards_post_200_response"
+          description: "Existing board returned (only when `upsert: true` matched)."
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/_v1_accounts__id__pinterest_boards_post_201_response"
+          description: Board created.
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/PlatformError"
+      security:
+      - bearer: []
+      summary: Create a Pinterest board
+      tags:
+      - Accounts
+  /v1/accounts/{id}/pinterest/default-board:
+    patch:
+      description: Persists the supplied `boardId` as the account's default — used
+        when a `POST /v1/posts` body omits `options.boardId` for a Pinterest target.
+        The board is validated against the account's own boards list before persisting.
+      parameters:
+      - explode: false
+        in: path
+        name: id
+        required: true
+        schema:
+          format: uuid
+          type: string
+        style: simple
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/_v1_accounts__id__pinterest_default_board_patch_request"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/_v1_accounts__id__pinterest_default_board_patch_200_response"
+          description: Default board updated.
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "502":
+          $ref: "#/components/responses/PlatformError"
+      security:
+      - bearer: []
+      summary: Set the default Pinterest board for publishes
+      tags:
+      - Accounts
+  /v1/api-keys:
+    get:
+      description: Dashboard session only. Plaintext is never returned again — only
+        `last4` and metadata.
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyListResponse"
+          description: Active and revoked keys for the active org.
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+      security: []
+      summary: List API keys
+      tags:
+      - API Keys
+    post:
+      description: Dashboard session only. The plaintext `key` is returned **once**
+        in this response and never again — store it securely. Optional `profileId`
+        pins the key to a single profile; cross-profile reads/writes 404 under that
+        key.
+      parameters:
+      - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        content:
+          application/json:
+            example:
+              name: ci-publish-key
+              prefix: lmp_live_
+              scopes: []
+            schema:
+              $ref: "#/components/schemas/CreateApiKeyRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateApiKeyResponse"
+          description: Key minted — plaintext shown once.
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/IdempotencyConflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+      security: []
+      summary: Mint an API key
+      tags:
+      - API Keys
+  /v1/api-keys/{id}:
+    delete:
+      description: Soft-revoke. The key is invalidated immediately; the row stays
+        for audit. Already-revoked keys 404.
+      parameters:
+      - explode: false
+        in: path
+        name: id
+        required: true
+        schema:
+          format: uuid
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/_v1_api_keys__id__delete_200_response"
+          description: Key revoked.
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+      security: []
+      summary: Revoke an API key
+      tags:
+      - API Keys
+  /v1/webhook-endpoints:
+    get:
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookEndpointListResponse"
+          description: Endpoints for the active org.
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+      security: []
+      summary: List webhook endpoints
+      tags:
+      - Webhooks
+    post:
+      description: Dashboard session only. The `signingSecret` is returned **once**
+        at creation — used to verify the HMAC-SHA256 `X-Letmepost-Signature` header
+        on every delivery. An empty `events` array subscribes to every event type.
+      parameters:
+      - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        content:
+          application/json:
+            example:
+              url: https://hooks.example.com/letmepost
+              events:
+              - post.published
+              - post.failed
+              description: Production publish notifications.
+            schema:
+              $ref: "#/components/schemas/CreateWebhookEndpointRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookEndpointWithSecret"
+          description: Endpoint created. `signingSecret` shown once.
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "409":
+          $ref: "#/components/responses/IdempotencyConflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+      security: []
+      summary: Register a webhook endpoint
+      tags:
+      - Webhooks
+  /v1/webhook-endpoints/{id}:
+    delete:
+      description: "Hard delete — the row is removed. Use `PATCH … { active: false\
+        \ }` instead if you want to pause delivery while preserving history."
+      parameters:
+      - explode: false
+        in: path
+        name: id
+        required: true
+        schema:
+          format: uuid
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletedResponse"
+          description: Endpoint deleted.
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+      security: []
+      summary: Delete a webhook endpoint
+      tags:
+      - Webhooks
+    get:
+      parameters:
+      - explode: false
+        in: path
+        name: id
+        required: true
+        schema:
+          format: uuid
+          type: string
+        style: simple
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookEndpoint"
+          description: Endpoint detail (no secret).
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+      security: []
+      summary: Fetch a webhook endpoint
+      tags:
+      - Webhooks
+    patch:
+      description: "Partial update. Setting `active: false` pauses delivery without\
+        \ losing the endpoint; flipping back to `true` re-enables it."
+      parameters:
+      - explode: false
+        in: path
+        name: id
+        required: true
+        schema:
+          format: uuid
+          type: string
+        style: simple
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateWebhookEndpointRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookEndpoint"
+          description: Endpoint updated.
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+      security: []
+      summary: Update a webhook endpoint
+      tags:
+      - Webhooks
+  /v1/webhook-endpoints/{id}/test:
+    post:
+      description: Fires a synthetic event at the endpoint URL synchronously and returns
+        what the consumer responded — bypasses the BullMQ delivery queue on purpose
+        so operators get immediate feedback. The real signing secret is used; the
+        consumer's HMAC verification path is identical to production.
+      parameters:
+      - explode: false
+        in: path
+        name: id
+        required: true
+        schema:
+          format: uuid
+          type: string
+        style: simple
+      requestBody:
+        content:
+          application/json:
+            example:
+              type: post.published
+            schema:
+              $ref: "#/components/schemas/TestWebhookDeliveryRequest"
+        required: false
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestWebhookDeliveryResponse"
+          description: Delivery completed (the consumer may still have returned a
+            non-2xx — see `delivered` and `status`).
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+      security: []
+      summary: Send a synthetic test delivery
+      tags:
+      - Webhooks
+components:
+  headers:
+    X-RateLimit-Limit:
+      description: Per-route request ceiling for this endpoint. A static contract
+        — sliding-window remaining/reset live on the IETF-draft `RateLimit-*` headers
+        (no prefix) when enforcement is active.
+      explode: false
+      schema:
+        example: 1000
+        minimum: 1
+        type: integer
+      style: simple
+    X-Request-Id:
+      description: "Per-request correlation id, also echoed inside the error envelope\
+        \ as `error.requestId`."
+      explode: false
+      schema:
+        example: req_01HY6X4AWBJM2K9F2PTQMRD9JQ
+        type: string
+      style: simple
+  parameters:
+    IdempotencyKey:
+      description: "Recommended on every write. Replays within 24 hours return the\
+        \ original response; conflicting bodies surface as `409 idempotency_conflict`.\
+        \ See [Idempotency](https://letmepost.dev/docs/idempotency/)."
+      explode: false
+      in: header
+      name: Idempotency-Key
+      required: false
+      schema:
+        example: post-launch-2026-05-15-001
+        maxLength: 128
+        minLength: 1
+        type: string
+      style: simple
+  responses:
+    ValidationError:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      description: "`validation_failed` — request body or query parameters didn't\
+        \ match the schema. Rules surfaced include `body.json`, `targets.required`,\
+        \ `targets.max`, `mode_conflict`, `targets.options.platform_mismatch`, `targets.account.platform_mismatch`,\
+        \ `target.account.not_connected`, `target.account.ambiguous`, `scheduledAt.future`,\
+        \ `scheduledAt.text_only`."
+      headers:
+        X-RateLimit-Limit:
+          $ref: "#/components/headers/X-RateLimit-Limit"
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+    PreflightError:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      description: "`preflight_failed` — a documented platform constraint rejected\
+        \ the payload synchronously. `rule` identifies which constraint (e.g. `bluesky.text.max_graphemes`,\
+        \ `twitter.media.image_max_bytes`)."
+      headers:
+        X-RateLimit-Limit:
+          $ref: "#/components/headers/X-RateLimit-Limit"
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+    Unauthenticated:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      description: '`unauthenticated` — missing or invalid Bearer key.'
+      headers:
+        X-RateLimit-Limit:
+          $ref: "#/components/headers/X-RateLimit-Limit"
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+    NotFound:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      description: "`not_found` — the resource does not exist in the caller's organization\
+        \ (or, for profile-scoped keys, in the caller's profile)."
+      headers:
+        X-RateLimit-Limit:
+          $ref: "#/components/headers/X-RateLimit-Limit"
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+    IdempotencyConflict:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      description: "`idempotency_conflict` — the same `Idempotency-Key` was used with\
+        \ a different request body. Use a new key, or retry with the original body."
+      headers:
+        X-RateLimit-Limit:
+          $ref: "#/components/headers/X-RateLimit-Limit"
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+    RateLimited:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      description: '`rate_limited` — too many requests. Inspect `X-RateLimit-Limit`
+        (static ceiling) and the IETF-draft `RateLimit-*` headers (sliding-window
+        remaining/reset) before retrying.'
+      headers:
+        X-RateLimit-Limit:
+          $ref: "#/components/headers/X-RateLimit-Limit"
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+    PayloadTooLarge:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      description: "`validation_failed` with `rule: media.size_max` — upload exceeded\
+        \ the 200 MB per-file ceiling."
+      headers:
+        X-RateLimit-Limit:
+          $ref: "#/components/headers/X-RateLimit-Limit"
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+    PlatformError:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      description: "`platform_auth_failed`, `platform_rejected`, `platform_unavailable`,\
+        \ or `platform_not_enabled` — the upstream platform refused the call. `platformResponse`\
+        \ carries the raw upstream payload when available."
+      headers:
+        X-RateLimit-Limit:
+          $ref: "#/components/headers/X-RateLimit-Limit"
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+    InternalError:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      description: '`internal_error` — something on our end failed unexpectedly. Quote
+        the `requestId` when reporting.'
+      headers:
+        X-RateLimit-Limit:
+          $ref: "#/components/headers/X-RateLimit-Limit"
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+  schemas:
+    Platform:
+      description: Supported platforms in v1.
+      enum:
+      - bluesky
+      - facebook
+      - instagram
+      - linkedin
+      - pinterest
+      - threads
+      - twitter
+      type: string
+    PostStatus:
+      description: Lifecycle state of a single per-target post row.
+      enum:
+      - queued
+      - validated
+      - publishing
+      - published
+      - failed
+      - rejected
+      type: string
+    ErrorCode:
+      description: Canonical error codes. See https://letmepost.dev/docs/errors/ for
+        per-code documentation.
+      enum:
+      - validation_failed
+      - preflight_failed
+      - platform_auth_failed
+      - platform_rejected
+      - platform_unavailable
+      - platform_not_enabled
+      - internal_error
+      - unauthenticated
+      - unauthorized
+      - not_found
+      - idempotency_conflict
+      - rate_limited
+      type: string
+    ApiError:
+      description: Stable error envelope. Every non-2xx response uses this shape.
+        `docUrl` is always present; `ruleUrl` is present whenever `rule` is set.
+      example:
+        error:
+          code: preflight_failed
+          message: Bluesky posts are capped at 300 graphemes; this body is 312.
+          rule: bluesky.text.max_graphemes
+          platform: bluesky
+          remediation: "Trim 12 graphemes, or split into a thread."
+          docUrl: https://docs.letmepost.dev/errors/preflight_failed
+          ruleUrl: https://docs.letmepost.dev/preflight/bluesky-text-max_graphemes
+          requestId: req_01HY6X4AWBJM2K9F2PTQMRD9JQ
+      properties:
+        error:
+          $ref: "#/components/schemas/ApiError_error"
+      required:
+      - error
+    MediaInput:
+      description: A single media item attached to a post. Exactly one of `mediaId`
+        / `url` / `bytesBase64` must be present.
+      properties:
+        kind:
+          enum:
+          - image
+          - video
+          type: string
+        altText:
+          description: "Per-platform alt-text caps apply (e.g. Bluesky 2000, Twitter\
+            \ 1000)."
+          type: string
+        mediaId:
+          description: References a previous `POST /v1/media` upload. Preferred for
+            production — bytes already live on our CDN.
+          example: med_01HY6X4AWBJM2K9F2PTQMR
+          pattern: "^med_[0-9A-Za-z]{22}$"
+          type: string
+        url:
+          description: Public URL we fetch from your CDN at publish time. Must respond
+            200 to anonymous GET.
+          example: https://cdn.example.com/launch.jpg
+          format: uri
+          type: string
+        bytesBase64:
+          description: Inline base64. Convenient for tiny images and tests; use `POST
+            /v1/media` for anything substantial.
+          type: string
+      required:
+      - kind
+    FirstComment:
+      description: Auto-posted reply to the published post. Bluesky-only today; ignored
+        on platforms that don't support it.
+      properties:
+        text:
+          minLength: 1
+          type: string
+      required:
+      - text
+    TargetOptions:
+      description: Per-target platform options. Discriminated on `platform`; the discriminator
+        must match the resolved account's platform or the request fails with `targets.options.platform_mismatch`.
+        Replaces the v0 top-level `pinterest` / `threads` / `twitter` keys.
+      discriminator:
+        propertyName: platform
+      oneOf:
+      - $ref: "#/components/schemas/TargetOptions_oneOf"
+      - $ref: "#/components/schemas/TargetOptions_oneOf_1"
+      - $ref: "#/components/schemas/TargetOptions_oneOf_2"
+      - $ref: "#/components/schemas/TargetOptions_oneOf_3"
+      - $ref: "#/components/schemas/TargetOptions_oneOf_4"
+      - $ref: "#/components/schemas/TargetOptions_oneOf_5"
+      - $ref: "#/components/schemas/TargetOptions_oneOf_6"
+    PostTarget:
+      description: "One target on a multi-target publish. Carries an `accountId`,\
+        \ a `platform` hint, or both (must agree). Per-target `text` / `media` / `firstComment`\
+        \ / `options` override the top-level defaults."
+      properties:
+        accountId:
+          description: "letmepost platform_account id. When omitted, `platform` must\
+            \ be set and the org must have exactly one connected account for that\
+            \ platform."
+          format: uuid
+          type: string
+        platform:
+          allOf:
+          - $ref: "#/components/schemas/Platform"
+          description: Auto-resolve hint. Used alone when the org has exactly one
+            connected account for the platform; combined with `accountId` it must
+            agree (else `targets.account.platform_mismatch`).
+        text:
+          description: Per-target text override. Falls back to the top-level `text`.
+          minLength: 1
+          type: string
+        media:
+          description: Per-target media override. Falls back to the top-level `media`.
+          items:
+            $ref: "#/components/schemas/MediaInput"
+          type: array
+        firstComment:
+          allOf:
+          - $ref: "#/components/schemas/FirstComment"
+          description: Per-target first-comment override.
+        options:
+          $ref: "#/components/schemas/TargetOptions"
+    CreatePostRequest:
+      description: "Multi-target publish request — fans a single body out to up to\
+        \ 25 connected accounts in one call. The legacy single-target `account: {}`\
+        \ shape is no longer accepted."
+      example:
+        targets:
+        - platform: twitter
+        - platform: bluesky
+        - platform: linkedin
+          text: "Launching with deep links: https://letmepost.dev"
+        text: Shipped multi-target publishing today.
+      properties:
+        targets:
+          items:
+            $ref: "#/components/schemas/PostTarget"
+          maxItems: 25
+          minItems: 1
+          type: array
+        text:
+          description: Default text applied to any target that omits its own `text`.
+          minLength: 1
+          type: string
+        media:
+          description: Default media applied to any target that omits its own `media`.
+          items:
+            $ref: "#/components/schemas/MediaInput"
+          type: array
+        firstComment:
+          $ref: "#/components/schemas/FirstComment"
+        publishNow:
+          description: Explicit immediate-publish mode. Mutually exclusive with `scheduledAt`
+            (`mode_conflict`). When neither is set the request publishes immediately.
+          type: boolean
+        scheduledAt:
+          description: "ISO-8601 timestamp at least 1 second in the future. When set,\
+            \ every target row is queued and the response is 202. Scheduled posts\
+            \ currently accept text only — media and firstComment require an immediate\
+            \ publish."
+          example: 2026-06-01T12:00:00.000Z
+          format: date-time
+          type: string
+        profileId:
+          description: Profile scope for this batch. Use to target a specific workspace
+            when the API key or OAuth token is org-wide. Forbidden when the key is
+            already scoped to a different profile (rule `profile.scope_mismatch`).
+            Omit to fall back to the key's bound profile.
+          format: uuid
+          type: string
+      required:
+      - targets
+    PostTargetResult:
+      description: "Per-target outcome inside a `CreatePostResponse.results[]`. `error`\
+        \ is set when this target failed; otherwise `uri` / `cid` (when the platform\
+        \ exposes them) are set."
+      example:
+        accountId: accountId
+        warnings:
+        - code: code
+          message: message
+        - code: code
+          message: message
+        firstCommentUri: firstCommentUri
+        postId: postId
+        firstCommentCid: firstCommentCid
+        error:
+          platformResponse: ""
+          remediation: remediation
+          code: validation_failed
+          rule: rule
+          message: message
+        uri: uri
+        platform: bluesky
+        status: queued
+        cid: cid
+      properties:
+        accountId:
+          description: Echo of the resolved account id for this target.
+          type: string
+        platform:
+          $ref: "#/components/schemas/Platform"
+        postId:
+          description: "letmepost-side post row id for this target. Use with `GET\
+            \ /v1/posts/{id}`."
+          type: string
+        status:
+          $ref: "#/components/schemas/PostStatus"
+        uri:
+          description: "Platform-native URI (e.g. AT Proto `at://…` for Bluesky, post\
+            \ URN for LinkedIn)."
+          type: string
+        cid:
+          description: Content id (Bluesky only).
+          type: string
+        firstCommentUri:
+          type: string
+        firstCommentCid:
+          type: string
+        warnings:
+          items:
+            $ref: "#/components/schemas/PostTargetResult_warnings_inner"
+          type: array
+        error:
+          $ref: "#/components/schemas/PostTargetResult_error"
+      required:
+      - accountId
+      - platform
+      - status
+    CreatePostResponse:
+      description: Batch envelope returned by `POST /v1/posts`. `status` summarizes
+        the per-target outcomes.
+      example:
+        createdAt: 2000-01-23T04:56:07.000+00:00
+        id: 00000000-0000-0000-0000-000000000000
+        results:
+        - accountId: accountId
+          warnings:
+          - code: code
+            message: message
+          - code: code
+            message: message
+          firstCommentUri: firstCommentUri
+          postId: postId
+          firstCommentCid: firstCommentCid
+          error:
+            platformResponse: ""
+            remediation: remediation
+            code: validation_failed
+            rule: rule
+            message: message
+          uri: uri
+          platform: bluesky
+          status: queued
+          cid: cid
+        - accountId: accountId
+          warnings:
+          - code: code
+            message: message
+          - code: code
+            message: message
+          firstCommentUri: firstCommentUri
+          postId: postId
+          firstCommentCid: firstCommentCid
+          error:
+            platformResponse: ""
+            remediation: remediation
+            code: validation_failed
+            rule: rule
+            message: message
+          uri: uri
+          platform: bluesky
+          status: queued
+          cid: cid
+        scheduledAt: 2000-01-23T04:56:07.000+00:00
+        status: queued
+      properties:
+        id:
+          description: "Batch id — unique per request, ties the per-target rows together\
+            \ for audit."
+          example: 00000000-0000-0000-0000-000000000000
+          type: string
+        status:
+          description: "`queued`: all targets queued for a scheduled publish (202).\
+            \ `published`: every target succeeded. `partial_failed`: mixed outcomes.\
+            \ `failed`: every target failed."
+          enum:
+          - queued
+          - published
+          - partial_failed
+          - failed
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        scheduledAt:
+          description: Set when the batch was scheduled (202 responses).
+          format: date-time
+          type: string
+        results:
+          items:
+            $ref: "#/components/schemas/PostTargetResult"
+          type: array
+      required:
+      - createdAt
+      - id
+      - results
+      - status
+    Post:
+      description: A single per-target post row from the post log.
+      example:
+        publishedAt: 2000-01-23T04:56:07.000+00:00
+        platformUri: platformUri
+        error: ""
+        platform: null
+        accountId: accountId
+        createdAt: 2000-01-23T04:56:07.000+00:00
+        platformCid: platformCid
+        profileId: profileId
+        mediaRefs:
+        - ""
+        - ""
+        id: id
+        text: text
+        account:
+          platformAccountId: platformAccountId
+          displayName: displayName
+          id: id
+          platform: bluesky
+        scheduledAt: 2000-01-23T04:56:07.000+00:00
+        status: queued
+        updatedAt: 2000-01-23T04:56:07.000+00:00
+      properties:
+        id:
+          type: string
+        profileId:
+          type: string
+        accountId:
+          type: string
+        account:
+          $ref: "#/components/schemas/Post_account"
+        platform:
+          $ref: "#/components/schemas/Platform"
+        status:
+          $ref: "#/components/schemas/PostStatus"
+        text:
+          type: string
+        mediaRefs:
+          items: {}
+          type: array
+        scheduledAt:
+          format: date-time
+          nullable: true
+          type: string
+        publishedAt:
+          format: date-time
+          nullable: true
+          type: string
+        platformUri:
+          nullable: true
+          type: string
+        platformCid:
+          nullable: true
+          type: string
+        error: {}
+        createdAt:
+          format: date-time
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+      - account
+      - accountId
+      - createdAt
+      - id
+      - mediaRefs
+      - platform
+      - platformCid
+      - platformUri
+      - profileId
+      - publishedAt
+      - scheduledAt
+      - status
+      - text
+      - updatedAt
+    PostListResponse:
+      example:
+        nextCursor: nextCursor
+        data:
+        - publishedAt: 2000-01-23T04:56:07.000+00:00
+          platformUri: platformUri
+          error: ""
+          platform: null
+          accountId: accountId
+          createdAt: 2000-01-23T04:56:07.000+00:00
+          platformCid: platformCid
+          profileId: profileId
+          mediaRefs:
+          - ""
+          - ""
+          id: id
+          text: text
+          account:
+            platformAccountId: platformAccountId
+            displayName: displayName
+            id: id
+            platform: bluesky
+          scheduledAt: 2000-01-23T04:56:07.000+00:00
+          status: queued
+          updatedAt: 2000-01-23T04:56:07.000+00:00
+        - publishedAt: 2000-01-23T04:56:07.000+00:00
+          platformUri: platformUri
+          error: ""
+          platform: null
+          accountId: accountId
+          createdAt: 2000-01-23T04:56:07.000+00:00
+          platformCid: platformCid
+          profileId: profileId
+          mediaRefs:
+          - ""
+          - ""
+          id: id
+          text: text
+          account:
+            platformAccountId: platformAccountId
+            displayName: displayName
+            id: id
+            platform: bluesky
+          scheduledAt: 2000-01-23T04:56:07.000+00:00
+          status: queued
+          updatedAt: 2000-01-23T04:56:07.000+00:00
+      properties:
+        data:
+          items:
+            $ref: "#/components/schemas/Post"
+          type: array
+        nextCursor:
+          nullable: true
+          type: string
+      required:
+      - data
+      - nextCursor
+    PostAttempt:
+      example:
+        attemptNumber: 1
+        platformResponse: ""
+        errorMessage: errorMessage
+        startedAt: 2000-01-23T04:56:07.000+00:00
+        errorCode: errorCode
+        id: id
+        finishedAt: 2000-01-23T04:56:07.000+00:00
+        succeeded: true
+      properties:
+        id:
+          type: string
+        attemptNumber:
+          minimum: 1
+          type: integer
+        startedAt:
+          format: date-time
+          type: string
+        finishedAt:
+          format: date-time
+          nullable: true
+          type: string
+        succeeded:
+          type: boolean
+        errorCode:
+          nullable: true
+          type: string
+        errorMessage:
+          nullable: true
+          type: string
+        platformResponse: {}
+      required:
+      - attemptNumber
+      - finishedAt
+      - id
+      - startedAt
+      - succeeded
+    PostDetail:
+      allOf:
+      - $ref: "#/components/schemas/Post"
+      - properties:
+          attempts:
+            items:
+              $ref: "#/components/schemas/PostAttempt"
+            type: array
+        required:
+        - attempts
+      example:
+        publishedAt: 2000-01-23T04:56:07.000+00:00
+        platformUri: platformUri
+        error: ""
+        platform: bluesky
+        accountId: accountId
+        createdAt: 2000-01-23T04:56:07.000+00:00
+        platformCid: platformCid
+        profileId: profileId
+        mediaRefs:
+        - ""
+        - ""
+        id: id
+        text: text
+        account:
+          platformAccountId: platformAccountId
+          displayName: displayName
+          id: id
+          platform: bluesky
+        scheduledAt: 2000-01-23T04:56:07.000+00:00
+        status: queued
+        updatedAt: 2000-01-23T04:56:07.000+00:00
+        attempts:
+        - attemptNumber: 1
+          platformResponse: ""
+          errorMessage: errorMessage
+          startedAt: 2000-01-23T04:56:07.000+00:00
+          errorCode: errorCode
+          id: id
+          finishedAt: 2000-01-23T04:56:07.000+00:00
+          succeeded: true
+        - attemptNumber: 1
+          platformResponse: ""
+          errorMessage: errorMessage
+          startedAt: 2000-01-23T04:56:07.000+00:00
+          errorCode: errorCode
+          id: id
+          finishedAt: 2000-01-23T04:56:07.000+00:00
+          succeeded: true
+    CreateMediaResponse:
+      example:
+        createdAt: 2000-01-23T04:56:07.000+00:00
+        sha256: sha256
+        id: med_01HY6X4AWBJM2K9F2PTQMR
+        contentType: image/jpeg
+        url: https://media.letmepost.dev/prod/orgs/.../med_01HY6X4AWBJM2K9F2PTQMR.jpg
+        sizeBytes: 0
+      properties:
+        id:
+          example: med_01HY6X4AWBJM2K9F2PTQMR
+          pattern: "^med_[0-9A-Za-z]{22}$"
+          type: string
+        url:
+          example: https://media.letmepost.dev/prod/orgs/.../med_01HY6X4AWBJM2K9F2PTQMR.jpg
+          format: uri
+          type: string
+        contentType:
+          example: image/jpeg
+          type: string
+        sizeBytes:
+          minimum: 0
+          type: integer
+        sha256:
+          pattern: "^[0-9a-f]{64}$"
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+      required:
+      - contentType
+      - createdAt
+      - id
+      - sha256
+      - sizeBytes
+      - url
+    MediaListResponse:
+      example:
+        nextCursor: nextCursor
+        data:
+        - createdAt: 2000-01-23T04:56:07.000+00:00
+          sha256: sha256
+          profileId: profileId
+          id: med_01HY6X4AWBJM2K9F2PTQMR
+          contentType: image/jpeg
+          url: https://media.letmepost.dev/prod/orgs/.../med_01HY6X4AWBJM2K9F2PTQMR.jpg
+          sizeBytes: 0
+        - createdAt: 2000-01-23T04:56:07.000+00:00
+          sha256: sha256
+          profileId: profileId
+          id: med_01HY6X4AWBJM2K9F2PTQMR
+          contentType: image/jpeg
+          url: https://media.letmepost.dev/prod/orgs/.../med_01HY6X4AWBJM2K9F2PTQMR.jpg
+          sizeBytes: 0
+      properties:
+        data:
+          items:
+            $ref: "#/components/schemas/MediaListResponse_data_inner"
+          type: array
+        nextCursor:
+          nullable: true
+          type: string
+      required:
+      - data
+    Account:
+      description: "A connected platform account. Secrets never leak — only display\
+        \ name, platform identifiers, and lifecycle timestamps. Platform-specific\
+        \ extension blocks (e.g. `pinterest`, `instagram`) carry non-sensitive metadata."
+      example:
+        createdAt: 2000-01-23T04:56:07.000+00:00
+        platformAccountId: platformAccountId
+        profileId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+        displayName: displayName
+        tokenExpiresAt: 2000-01-23T04:56:07.000+00:00
+        pinterest:
+          defaultBoardName: defaultBoardName
+          defaultBoardId: defaultBoardId
+        id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+        instagram:
+          grantedScopes:
+          - grantedScopes
+          - grantedScopes
+          kind: kind
+          accountType: accountType
+        platform: bluesky
+        updatedAt: 2000-01-23T04:56:07.000+00:00
+      properties:
+        id:
+          format: uuid
+          type: string
+        profileId:
+          format: uuid
+          type: string
+        platform:
+          $ref: "#/components/schemas/Platform"
+        platformAccountId:
+          description: "The platform's own user/account id (e.g. Twitter user id,\
+            \ IG Business id)."
+          type: string
+        displayName:
+          nullable: true
+          type: string
+        tokenExpiresAt:
+          format: date-time
+          nullable: true
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+        pinterest:
+          $ref: "#/components/schemas/Account_pinterest"
+        instagram:
+          $ref: "#/components/schemas/Account_instagram"
+      required:
+      - createdAt
+      - displayName
+      - id
+      - platform
+      - platformAccountId
+      - profileId
+      - updatedAt
+    AccountListResponse:
+      example:
+        data:
+        - createdAt: 2000-01-23T04:56:07.000+00:00
+          platformAccountId: platformAccountId
+          profileId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          displayName: displayName
+          tokenExpiresAt: 2000-01-23T04:56:07.000+00:00
+          pinterest:
+            defaultBoardName: defaultBoardName
+            defaultBoardId: defaultBoardId
+          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          instagram:
+            grantedScopes:
+            - grantedScopes
+            - grantedScopes
+            kind: kind
+            accountType: accountType
+          platform: bluesky
+          updatedAt: 2000-01-23T04:56:07.000+00:00
+        - createdAt: 2000-01-23T04:56:07.000+00:00
+          platformAccountId: platformAccountId
+          profileId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          displayName: displayName
+          tokenExpiresAt: 2000-01-23T04:56:07.000+00:00
+          pinterest:
+            defaultBoardName: defaultBoardName
+            defaultBoardId: defaultBoardId
+          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          instagram:
+            grantedScopes:
+            - grantedScopes
+            - grantedScopes
+            kind: kind
+            accountType: accountType
+          platform: bluesky
+          updatedAt: 2000-01-23T04:56:07.000+00:00
+      properties:
+        data:
+          items:
+            $ref: "#/components/schemas/Account"
+          type: array
+      required:
+      - data
+    ConnectDescriptorResponse:
+      description: Describes how to finish a connect for `:platform`. OAuth platforms
+        return an `authorizationUrl`; Bluesky returns a form schema for the credentials
+        surface.
+      example:
+        state: stable
+        descriptor: "{}"
+        platform: bluesky
+      properties:
+        platform:
+          $ref: "#/components/schemas/Platform"
+        state:
+          description: Platform enablement state. `pending` rejects `connect` with
+            `platform_not_enabled`.
+          enum:
+          - stable
+          - trial
+          - pending
+          type: string
+        descriptor:
+          description: "Provider-specific connect descriptor — OAuth URL for OAuth\
+            \ platforms, form schema for credential platforms."
+          type: object
+      required:
+      - descriptor
+      - platform
+      - state
+    PinterestBoard:
+      example:
+        name: name
+        privacy: PUBLIC
+        id: id
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        privacy:
+          enum:
+          - PUBLIC
+          - PROTECTED
+          - SECRET
+          - null
+          nullable: true
+          type: string
+      required:
+      - id
+      - name
+    CreateApiKeyRequest:
+      example:
+        prefix: lmp_live_
+        profileId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+        name: ci-publish-key
+        scopes:
+        - scopes
+        - scopes
+      properties:
+        name:
+          example: ci-publish-key
+          maxLength: 100
+          minLength: 1
+          type: string
+        prefix:
+          default: lmp_live_
+          enum:
+          - lmp_live_
+          - lmp_test_
+          type: string
+        scopes:
+          default: []
+          items:
+            type: string
+          type: array
+        profileId:
+          description: "Optional profile scope. When set, the key only authenticates\
+            \ requests targeting that profile; cross-profile reads/writes 404."
+          format: uuid
+          nullable: true
+          type: string
+      required:
+      - name
+    CreateApiKeyResponse:
+      example:
+        last4: last4
+        createdAt: 2000-01-23T04:56:07.000+00:00
+        prefix: prefix
+        profileId: profileId
+        name: name
+        id: id
+        scopes:
+        - scopes
+        - scopes
+        key: lmp_live_AbC123…
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        prefix:
+          type: string
+        last4:
+          type: string
+        scopes:
+          items:
+            type: string
+          type: array
+        profileId:
+          nullable: true
+          type: string
+        key:
+          description: Plaintext key — returned **once** at creation and never again.
+            Store it securely.
+          example: lmp_live_AbC123…
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+      required:
+      - createdAt
+      - id
+      - key
+      - last4
+      - name
+      - prefix
+      - scopes
+    ApiKey:
+      example:
+        last4: last4
+        createdAt: 2000-01-23T04:56:07.000+00:00
+        lastUsedAt: 2000-01-23T04:56:07.000+00:00
+        prefix: prefix
+        profileId: profileId
+        name: name
+        id: id
+        scopes:
+        - scopes
+        - scopes
+        revokedAt: 2000-01-23T04:56:07.000+00:00
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        prefix:
+          type: string
+        last4:
+          type: string
+        scopes:
+          items:
+            type: string
+          type: array
+        profileId:
+          nullable: true
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        lastUsedAt:
+          format: date-time
+          nullable: true
+          type: string
+        revokedAt:
+          format: date-time
+          nullable: true
+          type: string
+      required:
+      - createdAt
+      - id
+      - last4
+      - name
+      - prefix
+      - scopes
+    ApiKeyListResponse:
+      example:
+        data:
+        - last4: last4
+          createdAt: 2000-01-23T04:56:07.000+00:00
+          lastUsedAt: 2000-01-23T04:56:07.000+00:00
+          prefix: prefix
+          profileId: profileId
+          name: name
+          id: id
+          scopes:
+          - scopes
+          - scopes
+          revokedAt: 2000-01-23T04:56:07.000+00:00
+        - last4: last4
+          createdAt: 2000-01-23T04:56:07.000+00:00
+          lastUsedAt: 2000-01-23T04:56:07.000+00:00
+          prefix: prefix
+          profileId: profileId
+          name: name
+          id: id
+          scopes:
+          - scopes
+          - scopes
+          revokedAt: 2000-01-23T04:56:07.000+00:00
+      properties:
+        data:
+          items:
+            $ref: "#/components/schemas/ApiKey"
+          type: array
+      required:
+      - data
+    WebhookEventType:
+      enum:
+      - post.queued
+      - post.validated
+      - post.published
+      - post.rejected
+      - post.failed
+      - token.expiring
+      - token.revoked
+      - version.deprecated
+      type: string
+    WebhookEndpoint:
+      example:
+        createdAt: 2000-01-23T04:56:07.000+00:00
+        description: description
+        active: true
+        lastDeliveryAt: 2000-01-23T04:56:07.000+00:00
+        id: id
+        url: https://openapi-generator.tech
+        events:
+        - post.queued
+        - post.queued
+        lastFailureReason: lastFailureReason
+        updatedAt: 2000-01-23T04:56:07.000+00:00
+      properties:
+        id:
+          type: string
+        url:
+          format: uri
+          type: string
+        events:
+          items:
+            $ref: "#/components/schemas/WebhookEventType"
+          type: array
+        description:
+          nullable: true
+          type: string
+        active:
+          type: boolean
+        lastDeliveryAt:
+          format: date-time
+          nullable: true
+          type: string
+        lastFailureReason:
+          nullable: true
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        updatedAt:
+          format: date-time
+          type: string
+      required:
+      - active
+      - createdAt
+      - events
+      - id
+      - updatedAt
+      - url
+    WebhookEndpointWithSecret:
+      allOf:
+      - $ref: "#/components/schemas/WebhookEndpoint"
+      - properties:
+          signingSecret:
+            description: HMAC-SHA256 signing secret — returned **once** at creation.
+              Used to verify every delivery's `X-Letmepost-Signature` header.
+            example: whsec_…
+            type: string
+        required:
+        - signingSecret
+      example:
+        createdAt: 2000-01-23T04:56:07.000+00:00
+        signingSecret: whsec_…
+        description: description
+        active: true
+        lastDeliveryAt: 2000-01-23T04:56:07.000+00:00
+        id: id
+        url: https://openapi-generator.tech
+        events:
+        - post.queued
+        - post.queued
+        lastFailureReason: lastFailureReason
+        updatedAt: 2000-01-23T04:56:07.000+00:00
+    WebhookEndpointListResponse:
+      example:
+        data:
+        - createdAt: 2000-01-23T04:56:07.000+00:00
+          description: description
+          active: true
+          lastDeliveryAt: 2000-01-23T04:56:07.000+00:00
+          id: id
+          url: https://openapi-generator.tech
+          events:
+          - post.queued
+          - post.queued
+          lastFailureReason: lastFailureReason
+          updatedAt: 2000-01-23T04:56:07.000+00:00
+        - createdAt: 2000-01-23T04:56:07.000+00:00
+          description: description
+          active: true
+          lastDeliveryAt: 2000-01-23T04:56:07.000+00:00
+          id: id
+          url: https://openapi-generator.tech
+          events:
+          - post.queued
+          - post.queued
+          lastFailureReason: lastFailureReason
+          updatedAt: 2000-01-23T04:56:07.000+00:00
+      properties:
+        data:
+          items:
+            $ref: "#/components/schemas/WebhookEndpoint"
+          type: array
+      required:
+      - data
+    CreateWebhookEndpointRequest:
+      example:
+        description: description
+        url: https://hooks.example.com/letmepost
+        events:
+        - post.queued
+        - post.queued
+      properties:
+        url:
+          example: https://hooks.example.com/letmepost
+          format: uri
+          type: string
+        events:
+          default: []
+          description: Empty array subscribes the endpoint to every event type.
+          items:
+            $ref: "#/components/schemas/WebhookEventType"
+          type: array
+        description:
+          maxLength: 500
+          type: string
+      required:
+      - url
+    UpdateWebhookEndpointRequest:
+      description: Partial update. At least one field must be present.
+      example:
+        active: true
+        description: description
+        url: https://openapi-generator.tech
+        events:
+        - post.queued
+        - post.queued
+      minProperties: 1
+      properties:
+        url:
+          format: uri
+          type: string
+        events:
+          items:
+            $ref: "#/components/schemas/WebhookEventType"
+          type: array
+        active:
+          type: boolean
+        description:
+          maxLength: 500
+          nullable: true
+          type: string
+    TestWebhookDeliveryRequest:
+      description: Default body sends a synthetic `post.published` event.
+      example:
+        data: ""
+        type: post.queued
+      properties:
+        type:
+          $ref: "#/components/schemas/WebhookEventType"
+        data: {}
+    TestWebhookDeliveryResponse:
+      example:
+        deliveryId: deliveryId
+        errorName: errorName
+        responseBody: responseBody
+        nonRetryable: true
+        sentEvent: "{}"
+        delivered: true
+        durationMs: 6
+        status: 0
+      properties:
+        delivered:
+          type: boolean
+        status:
+          nullable: true
+          type: integer
+        durationMs:
+          type: integer
+        responseBody:
+          nullable: true
+          type: string
+        deliveryId:
+          type: string
+        nonRetryable:
+          type: boolean
+        errorName:
+          nullable: true
+          type: string
+        sentEvent:
+          type: object
+      required:
+      - delivered
+      - deliveryId
+      - durationMs
+      - sentEvent
+      - status
+    DeletedResponse:
+      example:
+        deleted: true
+        id: id
+      properties:
+        id:
+          type: string
+        deleted:
+          enum:
+          - true
+          type: boolean
+      required:
+      - deleted
+      - id
+    _v1_media_post_request:
+      properties:
+        file:
+          description: The single file part. Multiple parts or any name other than
+            `file` are rejected.
+          format: binary
+          type: string
+      required:
+      - file
+    _v1_accounts_connect__platform__post_request:
+      properties:
+        profileId:
+          description: Land the resulting account in this profile. Falls back to the
+            org's default profile when omitted.
+          format: uuid
+          type: string
+    _v1_accounts_connect__platform__complete_post_request:
+      description: Provider-specific completion payload — see the platform's connect
+        doc.
+      properties:
+        profileId:
+          format: uuid
+          type: string
+    _v1_accounts__id__pinterest_boards_get_200_response:
+      example:
+        data:
+        - name: name
+          privacy: PUBLIC
+          id: id
+        - name: name
+          privacy: PUBLIC
+          id: id
+        defaultBoardId: defaultBoardId
+      properties:
+        data:
+          items:
+            $ref: "#/components/schemas/PinterestBoard"
+          type: array
+        defaultBoardId:
+          nullable: true
+          type: string
+      required:
+      - data
+    _v1_accounts__id__pinterest_boards_post_request:
+      properties:
+        name:
+          maxLength: 180
+          minLength: 1
+          type: string
+        description:
+          maxLength: 500
+          type: string
+        privacy:
+          enum:
+          - PUBLIC
+          - PROTECTED
+          - SECRET
+          type: string
+        setAsDefault:
+          description: Lift the new board id into `tokenMetadata.defaultBoardId`.
+          type: boolean
+        upsert:
+          description: "When true, a duplicate-name response from Pinterest resolves\
+            \ to a 200 with the existing board (`existing: true`) instead of a `platform_rejected`\
+            \ failure."
+          type: boolean
+      required:
+      - name
+    _v1_accounts__id__pinterest_boards_post_200_response:
+      allOf:
+      - $ref: "#/components/schemas/PinterestBoard"
+      - properties:
+          existing:
+            type: boolean
+          defaultBoardId:
+            type: string
+          defaultBoardName:
+            type: string
+      example:
+        existing: true
+        defaultBoardName: defaultBoardName
+        name: name
+        privacy: PUBLIC
+        id: id
+        defaultBoardId: defaultBoardId
+    _v1_accounts__id__pinterest_boards_post_201_response:
+      allOf:
+      - $ref: "#/components/schemas/PinterestBoard"
+      - properties:
+          existing:
+            type: boolean
+      example:
+        existing: true
+        name: name
+        privacy: PUBLIC
+        id: id
+    _v1_accounts__id__pinterest_default_board_patch_request:
+      properties:
+        boardId:
+          minLength: 1
+          type: string
+      required:
+      - boardId
+    _v1_accounts__id__pinterest_default_board_patch_200_response:
+      example:
+        defaultBoardName: defaultBoardName
+        id: id
+        defaultBoardId: defaultBoardId
+      properties:
+        id:
+          type: string
+        defaultBoardId:
+          nullable: true
+          type: string
+        defaultBoardName:
+          nullable: true
+          type: string
+      required:
+      - id
+    _v1_api_keys__id__delete_200_response:
+      example:
+        id: id
+        revokedAt: 2000-01-23T04:56:07.000+00:00
+      properties:
+        id:
+          type: string
+        revokedAt:
+          format: date-time
+          type: string
+      required:
+      - id
+      - revokedAt
+    ApiError_error:
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          description: "Human-readable summary. Stable enough to log, not stable enough\
+            \ to switch on — switch on `code` and `rule`."
+          type: string
+        rule:
+          description: "The specific preflight rule or validator that failed (e.g.\
+            \ `bluesky.text.max_graphemes`, `targets.options.platform_mismatch`)."
+          example: bluesky.text.max_graphemes
+          type: string
+        platform:
+          $ref: "#/components/schemas/Platform"
+        platformVersion:
+          description: Pinned upstream API version the call targeted (e.g. `graph-v23.0`
+            for Facebook).
+          type: string
+        platformResponse: {}
+        remediation:
+          description: "Actionable next step for the caller — short, imperative."
+          type: string
+        docUrl:
+          description: Link to the docs page for this `code`.
+          example: https://docs.letmepost.dev/errors/preflight_failed
+          format: uri
+          type: string
+        ruleUrl:
+          description: Link to the docs page for this preflight `rule`. Present whenever
+            `rule` is set.
+          example: https://docs.letmepost.dev/preflight/bluesky-text-max_graphemes
+          format: uri
+          type: string
+        requestId:
+          description: "Per-request correlation id, also echoed in the `X-Request-Id`\
+            \ response header."
+          example: req_01HY6X4AWBJM2K9F2PTQMRD9JQ
+          type: string
+        traceId:
+          description: "OpenTelemetry trace id, when tracing is active."
+          type: string
+      required:
+      - code
+      - docUrl
+      - message
+      - requestId
+    TargetOptions_oneOf:
+      properties:
+        platform:
+          enum:
+          - twitter
+          type: string
+        replyToTweetId:
+          description: Reply under this tweet id.
+          minLength: 1
+          type: string
+        quoteTweetId:
+          description: Quote this tweet id. Mutually exclusive with `replyToTweetId`
+            — X rejects tweets that combine the two.
+          minLength: 1
+          type: string
+      required:
+      - platform
+    TargetOptions_oneOf_1:
+      properties:
+        platform:
+          enum:
+          - pinterest
+          type: string
+        boardId:
+          description: Pinterest board to pin to. Falls back to the account's default
+            board when omitted.
+          minLength: 1
+          type: string
+        destinationUrl:
+          description: Outbound link attached to the pin.
+          format: uri
+          type: string
+        title:
+          minLength: 1
+          type: string
+        coverImageUrl:
+          description: Cover image URL for video pins.
+          format: uri
+          type: string
+      required:
+      - platform
+    TargetOptions_oneOf_2:
+      properties:
+        platform:
+          enum:
+          - threads
+          type: string
+        replyToId:
+          description: Threads thread id to reply under.
+          minLength: 1
+          type: string
+      required:
+      - platform
+    TargetOptions_oneOf_3:
+      properties:
+        platform:
+          enum:
+          - bluesky
+          type: string
+      required:
+      - platform
+    TargetOptions_oneOf_4:
+      properties:
+        platform:
+          enum:
+          - facebook
+          type: string
+      required:
+      - platform
+    TargetOptions_oneOf_5:
+      properties:
+        platform:
+          enum:
+          - instagram
+          type: string
+      required:
+      - platform
+    TargetOptions_oneOf_6:
+      properties:
+        platform:
+          enum:
+          - linkedin
+          type: string
+      required:
+      - platform
+    PostTargetResult_warnings_inner:
+      example:
+        code: code
+        message: message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+      required:
+      - code
+      - message
+    PostTargetResult_error:
+      description: Per-target failure detail. Present only when `status` is `rejected`
+        or `failed`.
+      example:
+        platformResponse: ""
+        remediation: remediation
+        code: validation_failed
+        rule: rule
+        message: message
+      properties:
+        code:
+          $ref: "#/components/schemas/ErrorCode"
+        message:
+          type: string
+        rule:
+          type: string
+        remediation:
+          type: string
+        platformResponse: {}
+      required:
+      - code
+      - message
+    Post_account:
+      example:
+        platformAccountId: platformAccountId
+        displayName: displayName
+        id: id
+        platform: bluesky
+      properties:
+        id:
+          type: string
+        platform:
+          $ref: "#/components/schemas/Platform"
+        platformAccountId:
+          type: string
+        displayName:
+          nullable: true
+          type: string
+      required:
+      - displayName
+      - id
+      - platform
+      - platformAccountId
+    MediaListResponse_data_inner:
+      allOf:
+      - $ref: "#/components/schemas/CreateMediaResponse"
+      - properties:
+          profileId:
+            type: string
+      example:
+        createdAt: 2000-01-23T04:56:07.000+00:00
+        sha256: sha256
+        profileId: profileId
+        id: med_01HY6X4AWBJM2K9F2PTQMR
+        contentType: image/jpeg
+        url: https://media.letmepost.dev/prod/orgs/.../med_01HY6X4AWBJM2K9F2PTQMR.jpg
+        sizeBytes: 0
+    Account_pinterest:
+      description: Pinterest-only metadata block.
+      example:
+        defaultBoardName: defaultBoardName
+        defaultBoardId: defaultBoardId
+      properties:
+        defaultBoardId:
+          nullable: true
+          type: string
+        defaultBoardName:
+          nullable: true
+          type: string
+    Account_instagram:
+      description: Instagram-only metadata block. `accountType` and `grantedScopes`
+        echo what Meta reports.
+      example:
+        grantedScopes:
+        - grantedScopes
+        - grantedScopes
+        kind: kind
+        accountType: accountType
+      properties:
+        kind:
+          nullable: true
+          type: string
+        accountType:
+          nullable: true
+          type: string
+        grantedScopes:
+          items:
+            type: string
+          nullable: true
+          type: array
+  securitySchemes:
+    bearer:
+      bearerFormat: lmp_live_… or lmp_test_…
+      description: Mint an API key in the dashboard. See https://letmepost.dev/docs/authentication/.
+      scheme: bearer
+      type: http
