@@ -1027,14 +1027,16 @@ paths:
           $ref: "#/components/responses/Unauthenticated"
         "429":
           $ref: "#/components/responses/RateLimited"
-      security: []
+      security:
+      - bearer: []
       summary: List webhook endpoints
       tags:
       - Webhooks
     post:
-      description: Dashboard session only. The `signingSecret` is returned **once**
-        at creation — used to verify the HMAC-SHA256 `X-Letmepost-Signature` header
-        on every delivery. An empty `events` array subscribes to every event type.
+      description: Authenticated with an API key or dashboard session. The `signingSecret`
+        is returned **once** at creation and is used to verify the HMAC-SHA256 `X-Letmepost-Signature`
+        header on every delivery. An empty `events` array subscribes to every event
+        type.
       parameters:
       - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -1071,7 +1073,8 @@ paths:
           $ref: "#/components/responses/RateLimited"
         "500":
           $ref: "#/components/responses/InternalError"
-      security: []
+      security:
+      - bearer: []
       summary: Register a webhook endpoint
       tags:
       - Webhooks
@@ -1106,7 +1109,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
-      security: []
+      security:
+      - bearer: []
       summary: Delete a webhook endpoint
       tags:
       - Webhooks
@@ -1138,7 +1142,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
-      security: []
+      security:
+      - bearer: []
       summary: Fetch a webhook endpoint
       tags:
       - Webhooks
@@ -1180,7 +1185,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
-      security: []
+      security:
+      - bearer: []
       summary: Update a webhook endpoint
       tags:
       - Webhooks
@@ -1228,7 +1234,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
-      security: []
+      security:
+      - bearer: []
       summary: Send a synthetic test delivery
       tags:
       - Webhooks

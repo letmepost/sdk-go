@@ -95,7 +95,7 @@ type WebhooksAPI interface {
 	/*
 	V1WebhookEndpointsPost Register a webhook endpoint
 
-	Dashboard session only. The `signingSecret` is returned **once** at creation — used to verify the HMAC-SHA256 `X-Letmepost-Signature` header on every delivery. An empty `events` array subscribes to every event type.
+	Authenticated with an API key or dashboard session. The `signingSecret` is returned **once** at creation and is used to verify the HMAC-SHA256 `X-Letmepost-Signature` header on every delivery. An empty `events` array subscribes to every event type.
 
 	@param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
 	@return ApiV1WebhookEndpointsPostRequest
@@ -832,7 +832,7 @@ func (r ApiV1WebhookEndpointsPostRequest) Execute() (*WebhookEndpointWithSecret,
 /*
 V1WebhookEndpointsPost Register a webhook endpoint
 
-Dashboard session only. The `signingSecret` is returned **once** at creation — used to verify the HMAC-SHA256 `X-Letmepost-Signature` header on every delivery. An empty `events` array subscribes to every event type.
+Authenticated with an API key or dashboard session. The `signingSecret` is returned **once** at creation and is used to verify the HMAC-SHA256 `X-Letmepost-Signature` header on every delivery. An empty `events` array subscribes to every event type.
 
  @param ctx context.Context - for authentication, logging, cancellation, deadlines, tracing, etc. Passed from http.Request or context.Background().
  @return ApiV1WebhookEndpointsPostRequest
