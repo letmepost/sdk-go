@@ -9,7 +9,7 @@ Name | Type | Description | Notes
 **Media** | Pointer to [**[]MediaInput**](MediaInput.md) | Default media applied to any target that omits its own &#x60;media&#x60;. | [optional] 
 **FirstComment** | Pointer to [**FirstComment**](FirstComment.md) |  | [optional] 
 **PublishNow** | Pointer to **bool** | Explicit immediate-publish mode. Mutually exclusive with &#x60;scheduledAt&#x60; (&#x60;mode_conflict&#x60;). When neither is set the request publishes immediately. | [optional] 
-**ScheduledAt** | Pointer to **time.Time** | ISO-8601 timestamp at least 1 second in the future. When set, every target row is queued and the response is 202. Scheduled posts currently accept text only — media and firstComment require an immediate publish. | [optional] 
+**ScheduledAt** | Pointer to **time.Time** | ISO-8601 timestamp at least 1 second in the future. When set, every target row is queued and the response is 202. Scheduled posts accept text and media (media refs persist and the worker reads them back at fire time); &#x60;firstComment&#x60; (rule &#x60;scheduledAt.no_first_comment&#x60;) and Bluesky reply threading (rule &#x60;scheduledAt.no_bluesky_reply&#x60;) require an immediate publish. | [optional] 
 **ProfileId** | Pointer to **string** | Profile scope for this batch. Use to target a specific workspace when the API key or OAuth token is org-wide. Forbidden when the key is already scoped to a different profile (rule &#x60;profile.scope_mismatch&#x60;). Omit to fall back to the key&#39;s bound profile. | [optional] 
 
 ## Methods

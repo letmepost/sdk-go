@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **Platform** | [**Platform**](Platform.md) |  | 
-**State** | **string** | Platform enablement state. &#x60;pending&#x60; rejects &#x60;connect&#x60; with &#x60;platform_not_enabled&#x60;. | 
+**State** | **string** | Platform enablement state. &#x60;live&#x60; is production-ready; &#x60;trial&#x60; connects but the upstream is sandboxed or rate-capped; &#x60;pending&#x60; rejects &#x60;connect&#x60; with &#x60;platform_not_enabled&#x60;. | 
 **Descriptor** | **map[string]interface{}** | Provider-specific connect descriptor — OAuth URL for OAuth platforms, form schema for credential platforms. | 
 
 ## Methods

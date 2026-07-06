@@ -22,7 +22,7 @@ var _ MappedNullable = &ConnectDescriptorResponse{}
 // ConnectDescriptorResponse Describes how to finish a connect for `:platform`. OAuth platforms return an `authorizationUrl`; Bluesky returns a form schema for the credentials surface.
 type ConnectDescriptorResponse struct {
 	Platform Platform `json:"platform"`
-	// Platform enablement state. `pending` rejects `connect` with `platform_not_enabled`.
+	// Platform enablement state. `live` is production-ready; `trial` connects but the upstream is sandboxed or rate-capped; `pending` rejects `connect` with `platform_not_enabled`.
 	State string `json:"state"`
 	// Provider-specific connect descriptor — OAuth URL for OAuth platforms, form schema for credential platforms.
 	Descriptor map[string]interface{} `json:"descriptor"`

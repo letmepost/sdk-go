@@ -147,6 +147,7 @@ Class | Method | HTTP request | Description
  - [TargetOptionsOneOf4](docs/TargetOptionsOneOf4.md)
  - [TargetOptionsOneOf5](docs/TargetOptionsOneOf5.md)
  - [TargetOptionsOneOf6](docs/TargetOptionsOneOf6.md)
+ - [TargetOptionsOneOf7](docs/TargetOptionsOneOf7.md)
  - [TestWebhookDeliveryRequest](docs/TestWebhookDeliveryRequest.md)
  - [TestWebhookDeliveryResponse](docs/TestWebhookDeliveryResponse.md)
  - [UpdateWebhookEndpointRequest](docs/UpdateWebhookEndpointRequest.md)

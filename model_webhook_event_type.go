@@ -30,6 +30,14 @@ const (
 	TOKEN_EXPIRING WebhookEventType = "token.expiring"
 	TOKEN_REVOKED WebhookEventType = "token.revoked"
 	VERSION_DEPRECATED WebhookEventType = "version.deprecated"
+	SUBSCRIPTION_ACTIVATED WebhookEventType = "subscription.activated"
+	SUBSCRIPTION_CANCELLED WebhookEventType = "subscription.cancelled"
+	SUBSCRIPTION_TIER_CHANGED WebhookEventType = "subscription.tier_changed"
+	QUOTA_WARNING WebhookEventType = "quota.warning"
+	QUOTA_EXCEEDED WebhookEventType = "quota.exceeded"
+	BILLING_PAYMENT_FAILED WebhookEventType = "billing.payment_failed"
+	BILLING_DELINQUENT WebhookEventType = "billing.delinquent"
+	BILLING_RECOVERED WebhookEventType = "billing.recovered"
 )
 
 // All allowed values of WebhookEventType enum
@@ -44,6 +52,14 @@ var AllowedWebhookEventTypeEnumValues = []WebhookEventType{
 	"token.expiring",
 	"token.revoked",
 	"version.deprecated",
+	"subscription.activated",
+	"subscription.cancelled",
+	"subscription.tier_changed",
+	"quota.warning",
+	"quota.exceeded",
+	"billing.payment_failed",
+	"billing.delinquent",
+	"billing.recovered",
 }
 
 func (v *WebhookEventType) UnmarshalJSON(src []byte) error {
