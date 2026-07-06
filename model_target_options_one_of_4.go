@@ -22,6 +22,14 @@ var _ MappedNullable = &TargetOptionsOneOf4{}
 // TargetOptionsOneOf4 struct for TargetOptionsOneOf4
 type TargetOptionsOneOf4 struct {
 	Platform string `json:"platform"`
+	// AT-URI of the post being replied to. Must be sent together with `replyToCid` (a strong ref to the parent).
+	ReplyToUri *string `json:"replyToUri,omitempty"`
+	// CID of the post being replied to. Must be sent together with `replyToUri`.
+	ReplyToCid *string `json:"replyToCid,omitempty"`
+	// AT-URI of the thread root. Must be sent together with `replyRootCid` and requires `replyToUri` + `replyToCid`. Omit to reply to a top-level post — root defaults to the parent.
+	ReplyRootUri *string `json:"replyRootUri,omitempty"`
+	// CID of the thread root. Must be sent together with `replyRootUri`.
+	ReplyRootCid *string `json:"replyRootCid,omitempty"`
 }
 
 type _TargetOptionsOneOf4 TargetOptionsOneOf4
@@ -68,6 +76,134 @@ func (o *TargetOptionsOneOf4) SetPlatform(v string) {
 	o.Platform = v
 }
 
+// GetReplyToUri returns the ReplyToUri field value if set, zero value otherwise.
+func (o *TargetOptionsOneOf4) GetReplyToUri() string {
+	if o == nil || IsNil(o.ReplyToUri) {
+		var ret string
+		return ret
+	}
+	return *o.ReplyToUri
+}
+
+// GetReplyToUriOk returns a tuple with the ReplyToUri field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *TargetOptionsOneOf4) GetReplyToUriOk() (*string, bool) {
+	if o == nil || IsNil(o.ReplyToUri) {
+		return nil, false
+	}
+	return o.ReplyToUri, true
+}
+
+// HasReplyToUri returns a boolean if a field has been set.
+func (o *TargetOptionsOneOf4) HasReplyToUri() bool {
+	if o != nil && !IsNil(o.ReplyToUri) {
+		return true
+	}
+
+	return false
+}
+
+// SetReplyToUri gets a reference to the given string and assigns it to the ReplyToUri field.
+func (o *TargetOptionsOneOf4) SetReplyToUri(v string) {
+	o.ReplyToUri = &v
+}
+
+// GetReplyToCid returns the ReplyToCid field value if set, zero value otherwise.
+func (o *TargetOptionsOneOf4) GetReplyToCid() string {
+	if o == nil || IsNil(o.ReplyToCid) {
+		var ret string
+		return ret
+	}
+	return *o.ReplyToCid
+}
+
+// GetReplyToCidOk returns a tuple with the ReplyToCid field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *TargetOptionsOneOf4) GetReplyToCidOk() (*string, bool) {
+	if o == nil || IsNil(o.ReplyToCid) {
+		return nil, false
+	}
+	return o.ReplyToCid, true
+}
+
+// HasReplyToCid returns a boolean if a field has been set.
+func (o *TargetOptionsOneOf4) HasReplyToCid() bool {
+	if o != nil && !IsNil(o.ReplyToCid) {
+		return true
+	}
+
+	return false
+}
+
+// SetReplyToCid gets a reference to the given string and assigns it to the ReplyToCid field.
+func (o *TargetOptionsOneOf4) SetReplyToCid(v string) {
+	o.ReplyToCid = &v
+}
+
+// GetReplyRootUri returns the ReplyRootUri field value if set, zero value otherwise.
+func (o *TargetOptionsOneOf4) GetReplyRootUri() string {
+	if o == nil || IsNil(o.ReplyRootUri) {
+		var ret string
+		return ret
+	}
+	return *o.ReplyRootUri
+}
+
+// GetReplyRootUriOk returns a tuple with the ReplyRootUri field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *TargetOptionsOneOf4) GetReplyRootUriOk() (*string, bool) {
+	if o == nil || IsNil(o.ReplyRootUri) {
+		return nil, false
+	}
+	return o.ReplyRootUri, true
+}
+
+// HasReplyRootUri returns a boolean if a field has been set.
+func (o *TargetOptionsOneOf4) HasReplyRootUri() bool {
+	if o != nil && !IsNil(o.ReplyRootUri) {
+		return true
+	}
+
+	return false
+}
+
+// SetReplyRootUri gets a reference to the given string and assigns it to the ReplyRootUri field.
+func (o *TargetOptionsOneOf4) SetReplyRootUri(v string) {
+	o.ReplyRootUri = &v
+}
+
+// GetReplyRootCid returns the ReplyRootCid field value if set, zero value otherwise.
+func (o *TargetOptionsOneOf4) GetReplyRootCid() string {
+	if o == nil || IsNil(o.ReplyRootCid) {
+		var ret string
+		return ret
+	}
+	return *o.ReplyRootCid
+}
+
+// GetReplyRootCidOk returns a tuple with the ReplyRootCid field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *TargetOptionsOneOf4) GetReplyRootCidOk() (*string, bool) {
+	if o == nil || IsNil(o.ReplyRootCid) {
+		return nil, false
+	}
+	return o.ReplyRootCid, true
+}
+
+// HasReplyRootCid returns a boolean if a field has been set.
+func (o *TargetOptionsOneOf4) HasReplyRootCid() bool {
+	if o != nil && !IsNil(o.ReplyRootCid) {
+		return true
+	}
+
+	return false
+}
+
+// SetReplyRootCid gets a reference to the given string and assigns it to the ReplyRootCid field.
+func (o *TargetOptionsOneOf4) SetReplyRootCid(v string) {
+	o.ReplyRootCid = &v
+}
+
 func (o TargetOptionsOneOf4) MarshalJSON() ([]byte, error) {
 	toSerialize,err := o.ToMap()
 	if err != nil {
@@ -79,6 +215,18 @@ func (o TargetOptionsOneOf4) MarshalJSON() ([]byte, error) {
 func (o TargetOptionsOneOf4) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
 	toSerialize["platform"] = o.Platform
+	if !IsNil(o.ReplyToUri) {
+		toSerialize["replyToUri"] = o.ReplyToUri
+	}
+	if !IsNil(o.ReplyToCid) {
+		toSerialize["replyToCid"] = o.ReplyToCid
+	}
+	if !IsNil(o.ReplyRootUri) {
+		toSerialize["replyRootUri"] = o.ReplyRootUri
+	}
+	if !IsNil(o.ReplyRootCid) {
+		toSerialize["replyRootCid"] = o.ReplyRootCid
+	}
 	return toSerialize, nil
 }
 

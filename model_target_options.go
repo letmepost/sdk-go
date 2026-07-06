@@ -25,6 +25,7 @@ type TargetOptions struct {
 	TargetOptionsOneOf4 *TargetOptionsOneOf4
 	TargetOptionsOneOf5 *TargetOptionsOneOf5
 	TargetOptionsOneOf6 *TargetOptionsOneOf6
+	TargetOptionsOneOf7 *TargetOptionsOneOf7
 }
 
 // TargetOptionsOneOfAsTargetOptions is a convenience function that returns TargetOptionsOneOf wrapped in TargetOptions
@@ -73,6 +74,13 @@ func TargetOptionsOneOf5AsTargetOptions(v *TargetOptionsOneOf5) TargetOptions {
 func TargetOptionsOneOf6AsTargetOptions(v *TargetOptionsOneOf6) TargetOptions {
 	return TargetOptions{
 		TargetOptionsOneOf6: v,
+	}
+}
+
+// TargetOptionsOneOf7AsTargetOptions is a convenience function that returns TargetOptionsOneOf7 wrapped in TargetOptions
+func TargetOptionsOneOf7AsTargetOptions(v *TargetOptionsOneOf7) TargetOptions {
+	return TargetOptions{
+		TargetOptionsOneOf7: v,
 	}
 }
 
@@ -200,6 +208,23 @@ func (dst *TargetOptions) UnmarshalJSON(data []byte) error {
 		dst.TargetOptionsOneOf6 = nil
 	}
 
+	// try to unmarshal data into TargetOptionsOneOf7
+	err = newStrictDecoder(data).Decode(&dst.TargetOptionsOneOf7)
+	if err == nil {
+		jsonTargetOptionsOneOf7, _ := json.Marshal(dst.TargetOptionsOneOf7)
+		if string(jsonTargetOptionsOneOf7) == "{}" { // empty struct
+			dst.TargetOptionsOneOf7 = nil
+		} else {
+			if err = validator.Validate(dst.TargetOptionsOneOf7); err != nil {
+				dst.TargetOptionsOneOf7 = nil
+			} else {
+				match++
+			}
+		}
+	} else {
+		dst.TargetOptionsOneOf7 = nil
+	}
+
 	if match > 1 { // more than 1 match
 		// reset to nil
 		dst.TargetOptionsOneOf = nil
@@ -209,6 +234,7 @@ func (dst *TargetOptions) UnmarshalJSON(data []byte) error {
 		dst.TargetOptionsOneOf4 = nil
 		dst.TargetOptionsOneOf5 = nil
 		dst.TargetOptionsOneOf6 = nil
+		dst.TargetOptionsOneOf7 = nil
 
 		return fmt.Errorf("data matches more than one schema in oneOf(TargetOptions)")
 	} else if match == 1 {
@@ -248,6 +274,10 @@ func (src TargetOptions) MarshalJSON() ([]byte, error) {
 		return json.Marshal(&src.TargetOptionsOneOf6)
 	}
 
+	if src.TargetOptionsOneOf7 != nil {
+		return json.Marshal(&src.TargetOptionsOneOf7)
+	}
+
 	return nil, nil // no data in oneOf schemas
 }
 
@@ -284,6 +314,10 @@ func (obj *TargetOptions) GetActualInstance() (interface{}) {
 		return obj.TargetOptionsOneOf6
 	}
 
+	if obj.TargetOptionsOneOf7 != nil {
+		return obj.TargetOptionsOneOf7
+	}
+
 	// all schemas are nil
 	return nil
 }
@@ -316,6 +350,10 @@ func (obj TargetOptions) GetActualInstanceValue() (interface{}) {
 
 	if obj.TargetOptionsOneOf6 != nil {
 		return *obj.TargetOptionsOneOf6
+	}
+
+	if obj.TargetOptionsOneOf7 != nil {
+		return *obj.TargetOptionsOneOf7
 	}
 
 	// all schemas are nil

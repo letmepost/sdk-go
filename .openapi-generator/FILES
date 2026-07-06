@@ -55,6 +55,7 @@ docs/TargetOptionsOneOf3.md
 docs/TargetOptionsOneOf4.md
 docs/TargetOptionsOneOf5.md
 docs/TargetOptionsOneOf6.md
+docs/TargetOptionsOneOf7.md
 docs/TestWebhookDeliveryRequest.md
 docs/TestWebhookDeliveryResponse.md
 docs/UpdateWebhookEndpointRequest.md
@@ -127,6 +128,7 @@ model_target_options_one_of_3.go
 model_target_options_one_of_4.go
 model_target_options_one_of_5.go
 model_target_options_one_of_6.go
+model_target_options_one_of_7.go
 model_test_webhook_delivery_request.go
 model_test_webhook_delivery_response.go
 model_update_webhook_endpoint_request.go

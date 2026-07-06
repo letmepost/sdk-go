@@ -299,7 +299,7 @@ paths:
         "409":
           $ref: "#/components/responses/IdempotencyConflict"
         "429":
-          $ref: "#/components/responses/RateLimited"
+          $ref: "#/components/responses/PostsRateLimited"
         "500":
           $ref: "#/components/responses/InternalError"
         "502":
@@ -1284,7 +1284,7 @@ components:
         \ match the schema. Rules surfaced include `body.json`, `targets.required`,\
         \ `targets.max`, `mode_conflict`, `targets.options.platform_mismatch`, `targets.account.platform_mismatch`,\
         \ `target.account.not_connected`, `target.account.ambiguous`, `scheduledAt.future`,\
-        \ `scheduledAt.text_only`."
+        \ `scheduledAt.no_first_comment`, `scheduledAt.no_bluesky_reply`."
       headers:
         X-RateLimit-Limit:
           $ref: "#/components/headers/X-RateLimit-Limit"
@@ -1346,6 +1346,20 @@ components:
       description: '`rate_limited` — too many requests. Inspect `X-RateLimit-Limit`
         (static ceiling) and the IETF-draft `RateLimit-*` headers (sliding-window
         remaining/reset) before retrying.'
+      headers:
+        X-RateLimit-Limit:
+          $ref: "#/components/headers/X-RateLimit-Limit"
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+    PostsRateLimited:
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+      description: "`rate_limited` — per-key rate limit exhausted; honor `Retry-After`.\
+        \ Or `quota_exceeded` (rule `billing.posts.monthly_cap`) — the request would\
+        \ push the organization over its monthly post quota. `platformResponse` carries\
+        \ `period`, `quota`, and `resetAt`; upgrade the plan or wait for the reset."
       headers:
         X-RateLimit-Limit:
           $ref: "#/components/headers/X-RateLimit-Limit"
@@ -1431,6 +1445,7 @@ components:
       - not_found
       - idempotency_conflict
       - rate_limited
+      - quota_exceeded
       type: string
     ApiError:
       description: Stable error envelope. Every non-2xx response uses this shape.
@@ -1504,6 +1519,7 @@ components:
       - $ref: "#/components/schemas/TargetOptions_oneOf_4"
       - $ref: "#/components/schemas/TargetOptions_oneOf_5"
       - $ref: "#/components/schemas/TargetOptions_oneOf_6"
+      - $ref: "#/components/schemas/TargetOptions_oneOf_7"
     PostTarget:
       description: "One target on a multi-target publish. Carries an `accountId`,\
         \ a `platform` hint, or both (must agree). Per-target `text` / `media` / `firstComment`\
@@ -1575,8 +1591,10 @@ components:
         scheduledAt:
           description: "ISO-8601 timestamp at least 1 second in the future. When set,\
             \ every target row is queued and the response is 202. Scheduled posts\
-            \ currently accept text only — media and firstComment require an immediate\
-            \ publish."
+            \ accept text and media (media refs persist and the worker reads them\
+            \ back at fire time); `firstComment` (rule `scheduledAt.no_first_comment`)\
+            \ and Bluesky reply threading (rule `scheduledAt.no_bluesky_reply`) require\
+            \ an immediate publish."
           example: 2026-06-01T12:00:00.000Z
           format: date-time
           type: string
@@ -2128,16 +2146,17 @@ components:
         surface.
       example:
         platform: bluesky
-        state: stable
+        state: live
         descriptor: "{}"
       properties:
         platform:
           $ref: "#/components/schemas/Platform"
         state:
-          description: Platform enablement state. `pending` rejects `connect` with
-            `platform_not_enabled`.
+          description: Platform enablement state. `live` is production-ready; `trial`
+            connects but the upstream is sandboxed or rate-capped; `pending` rejects
+            `connect` with `platform_not_enabled`.
           enum:
-          - stable
+          - live
           - trial
           - pending
           type: string
@@ -2341,6 +2360,14 @@ components:
       - token.expiring
       - token.revoked
       - version.deprecated
+      - subscription.activated
+      - subscription.cancelled
+      - subscription.tier_changed
+      - quota.warning
+      - quota.exceeded
+      - billing.payment_failed
+      - billing.delinquent
+      - billing.recovered
       type: string
     WebhookEndpoint:
       example:
@@ -2808,15 +2835,65 @@ components:
       properties:
         platform:
           enum:
-          - bluesky
+          - tiktok
           type: string
+        privacy:
+          description: "Privacy level surfaced to TikTok. Audit/sandbox accounts force\
+            \ `self_only`: preflight rewrites `public_to_everyone` / `mutual_follow_friend`\
+            \ to `self_only` and emits a `tiktok_audit_self_only` warning. Defaults\
+            \ to `self_only`."
+          enum:
+          - public_to_everyone
+          - mutual_follow_friend
+          - self_only
+          type: string
+        disableComment:
+          description: Disable comments on the video. Defaults to `false`.
+          type: boolean
+        disableDuet:
+          description: Disable Duet on the video. Defaults to `false`.
+          type: boolean
+        disableStitch:
+          description: Disable Stitch on the video. Defaults to `false`.
+          type: boolean
+        brandContentToggle:
+          description: Paid-partnership branded-content disclosure. Mutually exclusive
+            with `brandOrganicToggle` (enforced by TikTok at publish); requires the
+            account to have agreed to TikTok's branded-content rules. Defaults to
+            `false`.
+          type: boolean
+        brandOrganicToggle:
+          description: '"Your own brand" branded-content disclosure. Requires the
+            account to have agreed to TikTok''s branded-content rules. Defaults to
+            `false`.'
+          type: boolean
       required:
       - platform
     TargetOptions_oneOf_4:
       properties:
         platform:
           enum:
-          - facebook
+          - bluesky
+          type: string
+        replyToUri:
+          description: AT-URI of the post being replied to. Must be sent together
+            with `replyToCid` (a strong ref to the parent).
+          minLength: 1
+          type: string
+        replyToCid:
+          description: CID of the post being replied to. Must be sent together with
+            `replyToUri`.
+          minLength: 1
+          type: string
+        replyRootUri:
+          description: AT-URI of the thread root. Must be sent together with `replyRootCid`
+            and requires `replyToUri` + `replyToCid`. Omit to reply to a top-level
+            post — root defaults to the parent.
+          minLength: 1
+          type: string
+        replyRootCid:
+          description: CID of the thread root. Must be sent together with `replyRootUri`.
+          minLength: 1
           type: string
       required:
       - platform
@@ -2824,11 +2901,19 @@ components:
       properties:
         platform:
           enum:
-          - instagram
+          - facebook
           type: string
       required:
       - platform
     TargetOptions_oneOf_6:
+      properties:
+        platform:
+          enum:
+          - instagram
+          type: string
+      required:
+      - platform
+    TargetOptions_oneOf_7:
       properties:
         platform:
           enum:

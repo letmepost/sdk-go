@@ -22,6 +22,18 @@ var _ MappedNullable = &TargetOptionsOneOf3{}
 // TargetOptionsOneOf3 struct for TargetOptionsOneOf3
 type TargetOptionsOneOf3 struct {
 	Platform string `json:"platform"`
+	// Privacy level surfaced to TikTok. Audit/sandbox accounts force `self_only`: preflight rewrites `public_to_everyone` / `mutual_follow_friend` to `self_only` and emits a `tiktok_audit_self_only` warning. Defaults to `self_only`.
+	Privacy *string `json:"privacy,omitempty"`
+	// Disable comments on the video. Defaults to `false`.
+	DisableComment *bool `json:"disableComment,omitempty"`
+	// Disable Duet on the video. Defaults to `false`.
+	DisableDuet *bool `json:"disableDuet,omitempty"`
+	// Disable Stitch on the video. Defaults to `false`.
+	DisableStitch *bool `json:"disableStitch,omitempty"`
+	// Paid-partnership branded-content disclosure. Mutually exclusive with `brandOrganicToggle` (enforced by TikTok at publish); requires the account to have agreed to TikTok's branded-content rules. Defaults to `false`.
+	BrandContentToggle *bool `json:"brandContentToggle,omitempty"`
+	// \"Your own brand\" branded-content disclosure. Requires the account to have agreed to TikTok's branded-content rules. Defaults to `false`.
+	BrandOrganicToggle *bool `json:"brandOrganicToggle,omitempty"`
 }
 
 type _TargetOptionsOneOf3 TargetOptionsOneOf3
@@ -68,6 +80,198 @@ func (o *TargetOptionsOneOf3) SetPlatform(v string) {
 	o.Platform = v
 }
 
+// GetPrivacy returns the Privacy field value if set, zero value otherwise.
+func (o *TargetOptionsOneOf3) GetPrivacy() string {
+	if o == nil || IsNil(o.Privacy) {
+		var ret string
+		return ret
+	}
+	return *o.Privacy
+}
+
+// GetPrivacyOk returns a tuple with the Privacy field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *TargetOptionsOneOf3) GetPrivacyOk() (*string, bool) {
+	if o == nil || IsNil(o.Privacy) {
+		return nil, false
+	}
+	return o.Privacy, true
+}
+
+// HasPrivacy returns a boolean if a field has been set.
+func (o *TargetOptionsOneOf3) HasPrivacy() bool {
+	if o != nil && !IsNil(o.Privacy) {
+		return true
+	}
+
+	return false
+}
+
+// SetPrivacy gets a reference to the given string and assigns it to the Privacy field.
+func (o *TargetOptionsOneOf3) SetPrivacy(v string) {
+	o.Privacy = &v
+}
+
+// GetDisableComment returns the DisableComment field value if set, zero value otherwise.
+func (o *TargetOptionsOneOf3) GetDisableComment() bool {
+	if o == nil || IsNil(o.DisableComment) {
+		var ret bool
+		return ret
+	}
+	return *o.DisableComment
+}
+
+// GetDisableCommentOk returns a tuple with the DisableComment field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *TargetOptionsOneOf3) GetDisableCommentOk() (*bool, bool) {
+	if o == nil || IsNil(o.DisableComment) {
+		return nil, false
+	}
+	return o.DisableComment, true
+}
+
+// HasDisableComment returns a boolean if a field has been set.
+func (o *TargetOptionsOneOf3) HasDisableComment() bool {
+	if o != nil && !IsNil(o.DisableComment) {
+		return true
+	}
+
+	return false
+}
+
+// SetDisableComment gets a reference to the given bool and assigns it to the DisableComment field.
+func (o *TargetOptionsOneOf3) SetDisableComment(v bool) {
+	o.DisableComment = &v
+}
+
+// GetDisableDuet returns the DisableDuet field value if set, zero value otherwise.
+func (o *TargetOptionsOneOf3) GetDisableDuet() bool {
+	if o == nil || IsNil(o.DisableDuet) {
+		var ret bool
+		return ret
+	}
+	return *o.DisableDuet
+}
+
+// GetDisableDuetOk returns a tuple with the DisableDuet field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *TargetOptionsOneOf3) GetDisableDuetOk() (*bool, bool) {
+	if o == nil || IsNil(o.DisableDuet) {
+		return nil, false
+	}
+	return o.DisableDuet, true
+}
+
+// HasDisableDuet returns a boolean if a field has been set.
+func (o *TargetOptionsOneOf3) HasDisableDuet() bool {
+	if o != nil && !IsNil(o.DisableDuet) {
+		return true
+	}
+
+	return false
+}
+
+// SetDisableDuet gets a reference to the given bool and assigns it to the DisableDuet field.
+func (o *TargetOptionsOneOf3) SetDisableDuet(v bool) {
+	o.DisableDuet = &v
+}
+
+// GetDisableStitch returns the DisableStitch field value if set, zero value otherwise.
+func (o *TargetOptionsOneOf3) GetDisableStitch() bool {
+	if o == nil || IsNil(o.DisableStitch) {
+		var ret bool
+		return ret
+	}
+	return *o.DisableStitch
+}
+
+// GetDisableStitchOk returns a tuple with the DisableStitch field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *TargetOptionsOneOf3) GetDisableStitchOk() (*bool, bool) {
+	if o == nil || IsNil(o.DisableStitch) {
+		return nil, false
+	}
+	return o.DisableStitch, true
+}
+
+// HasDisableStitch returns a boolean if a field has been set.
+func (o *TargetOptionsOneOf3) HasDisableStitch() bool {
+	if o != nil && !IsNil(o.DisableStitch) {
+		return true
+	}
+
+	return false
+}
+
+// SetDisableStitch gets a reference to the given bool and assigns it to the DisableStitch field.
+func (o *TargetOptionsOneOf3) SetDisableStitch(v bool) {
+	o.DisableStitch = &v
+}
+
+// GetBrandContentToggle returns the BrandContentToggle field value if set, zero value otherwise.
+func (o *TargetOptionsOneOf3) GetBrandContentToggle() bool {
+	if o == nil || IsNil(o.BrandContentToggle) {
+		var ret bool
+		return ret
+	}
+	return *o.BrandContentToggle
+}
+
+// GetBrandContentToggleOk returns a tuple with the BrandContentToggle field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *TargetOptionsOneOf3) GetBrandContentToggleOk() (*bool, bool) {
+	if o == nil || IsNil(o.BrandContentToggle) {
+		return nil, false
+	}
+	return o.BrandContentToggle, true
+}
+
+// HasBrandContentToggle returns a boolean if a field has been set.
+func (o *TargetOptionsOneOf3) HasBrandContentToggle() bool {
+	if o != nil && !IsNil(o.BrandContentToggle) {
+		return true
+	}
+
+	return false
+}
+
+// SetBrandContentToggle gets a reference to the given bool and assigns it to the BrandContentToggle field.
+func (o *TargetOptionsOneOf3) SetBrandContentToggle(v bool) {
+	o.BrandContentToggle = &v
+}
+
+// GetBrandOrganicToggle returns the BrandOrganicToggle field value if set, zero value otherwise.
+func (o *TargetOptionsOneOf3) GetBrandOrganicToggle() bool {
+	if o == nil || IsNil(o.BrandOrganicToggle) {
+		var ret bool
+		return ret
+	}
+	return *o.BrandOrganicToggle
+}
+
+// GetBrandOrganicToggleOk returns a tuple with the BrandOrganicToggle field value if set, nil otherwise
+// and a boolean to check if the value has been set.
+func (o *TargetOptionsOneOf3) GetBrandOrganicToggleOk() (*bool, bool) {
+	if o == nil || IsNil(o.BrandOrganicToggle) {
+		return nil, false
+	}
+	return o.BrandOrganicToggle, true
+}
+
+// HasBrandOrganicToggle returns a boolean if a field has been set.
+func (o *TargetOptionsOneOf3) HasBrandOrganicToggle() bool {
+	if o != nil && !IsNil(o.BrandOrganicToggle) {
+		return true
+	}
+
+	return false
+}
+
+// SetBrandOrganicToggle gets a reference to the given bool and assigns it to the BrandOrganicToggle field.
+func (o *TargetOptionsOneOf3) SetBrandOrganicToggle(v bool) {
+	o.BrandOrganicToggle = &v
+}
+
 func (o TargetOptionsOneOf3) MarshalJSON() ([]byte, error) {
 	toSerialize,err := o.ToMap()
 	if err != nil {
@@ -79,6 +283,24 @@ func (o TargetOptionsOneOf3) MarshalJSON() ([]byte, error) {
 func (o TargetOptionsOneOf3) ToMap() (map[string]interface{}, error) {
 	toSerialize := map[string]interface{}{}
 	toSerialize["platform"] = o.Platform
+	if !IsNil(o.Privacy) {
+		toSerialize["privacy"] = o.Privacy
+	}
+	if !IsNil(o.DisableComment) {
+		toSerialize["disableComment"] = o.DisableComment
+	}
+	if !IsNil(o.DisableDuet) {
+		toSerialize["disableDuet"] = o.DisableDuet
+	}
+	if !IsNil(o.DisableStitch) {
+		toSerialize["disableStitch"] = o.DisableStitch
+	}
+	if !IsNil(o.BrandContentToggle) {
+		toSerialize["brandContentToggle"] = o.BrandContentToggle
+	}
+	if !IsNil(o.BrandOrganicToggle) {
+		toSerialize["brandOrganicToggle"] = o.BrandOrganicToggle
+	}
 	return toSerialize, nil
 }
 

@@ -32,6 +32,7 @@ const (
 	NOT_FOUND ErrorCode = "not_found"
 	IDEMPOTENCY_CONFLICT ErrorCode = "idempotency_conflict"
 	RATE_LIMITED ErrorCode = "rate_limited"
+	QUOTA_EXCEEDED ErrorCode = "quota_exceeded"
 )
 
 // All allowed values of ErrorCode enum
@@ -48,6 +49,7 @@ var AllowedErrorCodeEnumValues = []ErrorCode{
 	"not_found",
 	"idempotency_conflict",
 	"rate_limited",
+	"quota_exceeded",
 }
 
 func (v *ErrorCode) UnmarshalJSON(src []byte) error {
